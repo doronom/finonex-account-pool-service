@@ -1,0 +1,7 @@
+{
+  "accountTypes": {
+    "standard": { "mode": "exclusive" },
+    "premium": { "mode": "exclusive" },
+    "read-only": { "mode": "shared" }
+  }
+}
