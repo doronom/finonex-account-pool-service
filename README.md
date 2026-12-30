@@ -89,7 +89,7 @@ This starts its own service on port 3100 and runs two Playwright tests. No brows
 
 - [example/accountsFixture.ts](example/accountsFixture.ts) leases accounts before a test, renews the lease every minute, and releases it afterwards, also when the test fails. If a renewal shows that the lease is lost, for example because the inventory was replaced, the running test stops at once and fails with that reason.
 - [example/example.spec.ts](example/example.spec.ts) shows what a test looks like: it states what it needs and receives the accounts.
-- [example/poolClient.ts](example/poolClient.ts) is the HTTP client. Each request is limited to 10 seconds. A lease request is retried on 409 and network errors with the same idempotency key, within an overall limit of 60 seconds, and fails at once on errors that waiting can't fix.
+- [example/poolClient.ts](example/poolClient.ts) is the HTTP client. Each request is limited to 10 seconds. A lease request is retried on 409 and network errors with the same idempotency key, and fails at once on errors that waiting can't fix. New attempts start for up to 60 seconds and the last one gets its full 10 seconds, so the call can take up to about 70 seconds.
 
 ## Decisions not covered in the design
 

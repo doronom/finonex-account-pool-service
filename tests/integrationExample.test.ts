@@ -1,12 +1,22 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { json } from 'node:stream/consumers';
 import { PoolClient } from '../example/poolClient';
 import { startPool } from './helpers/testPool';
+
+const servers: Server[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) {
+    server.close();
+    server.closeAllConnections();
+  }
+});
 
 describe('Integration example', () => {
   test('F15: the fixture releases the accounts when the test that uses them fails', async () => {
@@ -51,16 +61,48 @@ describe('Integration example', () => {
   });
 
   test('the client gives up after its timeout when the service never answers', async () => {
-    const server = createServer(() => {}).listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const client = new PoolClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    const url = await startServer(() => {});
+    const client = new PoolClient(url, 50);
 
-    await expect(client.acquire({ standard: 1 }, 100)).rejects.toThrow('No accounts were available');
+    await expect(client.acquire({ standard: 1 }, 100, 10)).rejects.toThrow('No accounts were available');
+  });
 
-    server.closeAllConnections();
-    server.close();
+  test('the client waits for the answer to an attempt that started just before its timeout', async () => {
+    const lease = { leaseId: 'L1', accounts: [] };
+    let attempts = 0;
+    const url = await startServer((_request, response) => {
+      attempts += 1;
+      if (attempts === 1) response.writeHead(409).end();
+      else setTimeout(() => response.writeHead(201).end(JSON.stringify(lease)), 300);
+    });
+    const client = new PoolClient(url);
+
+    await expect(client.acquire({ standard: 1 }, 200, 150)).resolves.toEqual(lease);
+  });
+
+  test('the client retries with the same key when an answer is cut off after its headers', async () => {
+    const lease = { leaseId: 'L1', accounts: [] };
+    const keys: string[] = [];
+    const url = await startServer(async (request, response) => {
+      const { idempotencyKey } = (await json(request)) as { idempotencyKey: string };
+      keys.push(idempotencyKey);
+      response.writeHead(201);
+      if (keys.length === 1) response.flushHeaders();
+      else response.end(JSON.stringify(lease));
+    });
+    const client = new PoolClient(url, 500);
+
+    await expect(client.acquire({ standard: 1 }, 3_000, 10)).resolves.toEqual(lease);
+    expect(keys).toEqual([keys[0], keys[0]]);
   });
 });
+
+async function startServer(listener: RequestListener): Promise<string> {
+  const server = createServer(listener).listen(0, '127.0.0.1');
+  servers.push(server);
+  await once(server, 'listening');
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
 
 async function runSuite(
   file: string,
