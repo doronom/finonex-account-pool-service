@@ -1,6 +1,6 @@
 # Test plan: Account Pool Service
 
-36 scenarios cover the service: 15 functional, 16 edge cases and 5 non-functional. 19 of them are P0, because a failure there directly harms the suites that use the service.
+37 scenarios cover the service: 15 functional, 17 edge cases and 5 non-functional. 19 of them are P0, because a failure there directly harms the suites that use the service.
 
 ## Priorities
 
@@ -76,6 +76,7 @@ The Source column shows whether a scenario checks a requirement from the assignm
 | E14 | New inventory that is empty, has duplicate IDs or has an unknown type | The whole replacement is rejected. The previous inventory and leases stay. | P1 | Assumption 10 |
 | E15 | The same inventory replacement arrives twice | The second one does nothing, and leases on the new inventory stay active. | P1 | Assumption 10 |
 | E16 | Allocations run in parallel with an inventory replacement | No lease mixes old and new accounts, and no lease on the old inventory is active. | P0 | Requirement, assumption 9 |
+| E17 | A lease is lost while a test of the example suite is running | The next renewal gets 410, and the running test stops at once and fails with that reason. | P1 | Requirement |
 
 ## Non-functional scenarios
 

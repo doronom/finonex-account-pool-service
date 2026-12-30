@@ -3,7 +3,7 @@
 Leases pre-provisioned test accounts to automated test suites. A suite requests accounts by type and quantity, uses them, and releases them. If it crashes, its accounts return to the pool on their own.
 
 - [Technical design](docs/technical-design.md): data model, API, concurrency, lifecycle and trade-offs
-- [Test plan](docs/test-plan.md): 36 prioritized scenarios, assumptions, and what is left uncovered
+- [Test plan](docs/test-plan.md): 37 prioritized scenarios, assumptions, and what is left uncovered
 
 ## Run the service
 
@@ -62,7 +62,7 @@ npm run typecheck
 npm run test:stability   # all tests 20 times in random order, about two minutes
 ```
 
-Each test starts a real service on a free port, with its own SQLite file and a clock the test controls. Nothing waits for real time to pass, and no service needs to be running. Test names start with the scenario ID from the test plan (`F04`, `E01`, `N02`). N05 is `npm run test:stability`.
+Each test starts a real service on a free port, with its own SQLite file and a clock the test controls. No test waits minutes for a lease to expire, and no service needs to be running. Test names start with the scenario ID from the test plan (`F04`, `E01`, `N02`). N05 is `npm run test:stability`.
 
 | File | Covers |
 | --- | --- |
@@ -87,16 +87,15 @@ npm run example
 
 This starts its own service on port 3100 and runs two Playwright tests. No browser is needed.
 
-- [example/accountsFixture.ts](example/accountsFixture.ts) leases accounts before a test, renews the lease every minute, and releases it afterwards, also when the test fails.
+- [example/accountsFixture.ts](example/accountsFixture.ts) leases accounts before a test, renews the lease every minute, and releases it afterwards, also when the test fails. If a renewal shows that the lease is lost, for example because the inventory was replaced, the running test stops at once and fails with that reason.
 - [example/example.spec.ts](example/example.spec.ts) shows what a test looks like: it states what it needs and receives the accounts.
-- [example/poolClient.ts](example/poolClient.ts) is the HTTP client. It retries on 409 and network errors with the same idempotency key, and fails at once on errors that waiting can't fix.
-
-If a lease is lost while a test runs, for example because the inventory was replaced, the release gets 410 and the test fails with that reason.
+- [example/poolClient.ts](example/poolClient.ts) is the HTTP client. Each request is limited to 10 seconds. A lease request is retried on 409 and network errors with the same idempotency key, within an overall limit of 60 seconds, and fails at once on errors that waiting can't fix.
 
 ## Decisions not covered in the design
 
 - **An idempotency key whose lease has ended returns 410.** Returning the old accounts would be wrong, because someone else may hold them.
 - **A replacement ID counts as repeated even if its content is different, or a newer inventory is already loaded.** It is ignored, and the response says `"replaced": false`.
+- **`allocated` in the status counts accounts with at least one active lease.** A Shared account held by three suites counts once.
 - **`free` in the status means "can be leased now".** For Shared types it always equals the total.
 - **Before the first inventory is loaded, lease requests get 422,** because the inventory holds 0 accounts.
 - **Recently released accounts can be reused immediately.** Accounts are chosen in a fixed order, so the same situation gives the same result.
